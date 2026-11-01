@@ -334,6 +334,46 @@ class RouterProviderTest extends TestCase
         $router->setDefaultProvider('unknown');
     }
 
+    public function test_get_model_before_any_call_returns_the_first_registered_provider(): void
+    {
+        $router = RouterProvider::make()
+            ->addProvider('first', $this->providerWithModel('first-model'))
+            ->addProvider('second', $this->providerWithModel('second-model'));
+
+        $this->assertSame('first-model', $router->getModel());
+    }
+
+    public function test_set_default_provider_wins_over_the_first_registered_and_later_registrations(): void
+    {
+        $router = RouterProvider::make()
+            ->addProvider('first', $this->providerWithModel('first-model'))
+            ->addProvider('second', $this->providerWithModel('second-model'))
+            ->setDefaultProvider('second')
+            ->addProvider('third', $this->providerWithModel('third-model'));
+
+        $this->assertSame('second-model', $router->getModel());
+    }
+
+    public function test_get_model_after_a_call_returns_the_provider_that_served_it(): void
+    {
+        $router = RouterProvider::make()
+            ->addProvider('first', $this->providerWithModel('first-model'))
+            ->addProvider('second', $this->providerWithModel('second-model', AssistantMessage::make('ok')))
+            ->setRule(new CallbackRule(fn (): string => 'second'));
+
+        $router->chat(UserMessage::make('hello'));
+
+        $this->assertSame('second-model', $router->getModel());
+    }
+
+    public function test_get_model_with_no_providers_throws(): void
+    {
+        $this->expectException(ProviderException::class);
+        $this->expectExceptionMessage('no providers registered');
+
+        RouterProvider::make()->getModel();
+    }
+
     // --- Interface compliance ---
 
     public function test_router_provider_implements_ai_provider_interface(): void
@@ -1025,6 +1065,17 @@ class RouterProviderTest extends TestCase
     }
 
     // --- Fallback test helpers ---
+
+    private function providerWithModel(string $model, Message ...$responses): FakeAIProvider
+    {
+        return new class ($model, ...$responses) extends FakeAIProvider {
+            public function __construct(string $name, Message ...$responses)
+            {
+                parent::__construct(...$responses);
+                $this->model = $name;
+            }
+        };
+    }
 
     private function httpError(int $status, string $body = ''): HttpException
     {

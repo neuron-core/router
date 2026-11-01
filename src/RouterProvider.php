@@ -67,7 +67,7 @@ class RouterProvider implements AIProviderInterface
 
     protected RoutingRuleInterface $rule;
 
-    protected ?string $systemPrompt = null;
+    protected SystemMessage|string|null $systemPrompt = null;
 
     protected ?AIProviderInterface $resolvedProvider = null;
 
@@ -76,14 +76,21 @@ class RouterProvider implements AIProviderInterface
      */
     protected array $tools = [];
 
+    /**
+     * @throws ProviderException
+     */
     public function getModel(): string
     {
-        return $this->resolvedProvider->getModel();
+        $provider = $this->resolvedProvider
+            ?? throw new ProviderException('RouterProvider: no providers registered. Call addProvider() to add one.');
+
+        return $provider->getModel();
     }
 
     public function addProvider(string $name, AIProviderInterface $provider): self
     {
         $this->providers[$name] = $provider;
+        $this->resolvedProvider ??= $provider;
         return $this;
     }
 
